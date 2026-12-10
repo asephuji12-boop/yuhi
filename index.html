@@ -702,7 +702,7 @@
             <button class="btn-ghost" id="am-prev" type="button">&laquo; Minggu lalu</button>
             <button class="btn-ghost" id="am-next" type="button">Minggu depan &raquo;</button>
           </div>
-          <p style="font-size:11px; color:var(--cream-dim); margin:6px 0 0;">Menampilkan santri yang jumlah <b>Alfa</b>-nya <b>lebih dari 3x</b> selama rentang tanggal di atas, dihitung <b>per program</b>. Default: Senin&ndash;Ahad pekan ini. Alfa pada hari santri sedang Pulang, Sakit, atau Izin tidak dihitung.</p>
+          <p style="font-size:11px; color:var(--cream-dim); margin:6px 0 0;">Menampilkan santri yang jumlah <b>Alfa</b>-nya <b>lebih dari 3x</b> selama rentang tanggal di atas, dihitung <b>per program</b>. Pekan dihitung mulai hari Jumat sampai Kamis; default: pekan berjalan. Alfa pada hari santri sedang Pulang, Sakit, atau Izin tidak dihitung.</p>
         </section>
         <div id="am-list"></div>
         <div class="empty hidden" id="am-empty">Tidak ada santri yang alfa lebih dari 3x pada rentang ini.</div>
@@ -3286,7 +3286,7 @@ function amIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,
 function amParse(iso){ const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null; }
 function amGeser(iso, hari){ const d = amParse(iso); if(!d) return iso; d.setDate(d.getDate() + hari); return amIso(d); }
 function amSetPekanIni(){
-  const d = new Date(); const dow = (d.getDay() + 6) % 7; // 0 = Senin
+  const d = new Date(); const dow = (d.getDay() - 5 + 7) % 7; // 0 = Jumat (awal pekan)
   d.setDate(d.getDate() - dow);
   const mulai = amIso(d);
   document.getElementById('am-mulai').value = mulai;
