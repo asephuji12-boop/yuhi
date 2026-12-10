@@ -769,6 +769,14 @@
         </div>
         <div id="kelas-body" class="hidden">
         <section class="block glass" style="padding:12px 16px;">
+          <h2 style="margin:0 0 10px;">Tahun Ajaran Aktif</h2>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input class="field" id="in-tahun-aktif" placeholder="2026/2027" inputmode="numeric" style="margin-bottom:0;">
+            <button class="btn-ghost" id="btn-simpan-tahun" type="button" style="flex:0 0 auto;">Simpan</button>
+          </div>
+          <p style="font-size:11px; color:var(--cream-dim); margin:6px 0 0;">Kelas santri yang tampil sekarang dianggap kelas tahun ajaran ini. Biasanya berganti otomatis lewat <b>Naik Kelas</b>; ubah manual hanya untuk koreksi.</p>
+        </section>
+        <section class="block glass" style="padding:12px 16px;">
           <h2 style="margin:0 0 10px;">Daftar Kelas</h2>
           <div id="kelas-chips" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;"></div>
           <div style="display:flex; gap:8px; align-items:center;">
@@ -947,6 +955,17 @@ function getActiveIzinHarian(key, program, tanggal){
   return !!(byTanggal && byTanggal[tanggal] && byTanggal[tanggal][key]);
 }
 
+/* Tahun ajaran aktif (disimpan di dokumen: tahunAjaranAktif). Kelas tiap santri per tahun ajaran
+   disimpan di santri.kelasPerTahun = { '2026/2027': 'MINHAJ 1', ... }; untuk tahun aktif yang dipakai s.kelas. */
+const TAHUN_AWAL = '2026/2027';
+let TAHUN_AKTIF = TAHUN_AWAL;
+function tahunBerikut(t){ const m = /^(\d{4})\/(\d{4})$/.exec(t || ''); return m ? (Number(m[1]) + 1) + '/' + (Number(m[2]) + 1) : ''; }
+function kelasPerTahunMap(s){
+  const map = Object.assign({}, s.kelasPerTahun || {});
+  map[TAHUN_AKTIF] = map[TAHUN_AKTIF] === 'Lulus' ? 'Lulus' : ((s.kelas || '').trim() || '-');
+  return map;
+}
+
 /* ======================================================================
    2) LOAD / SAVE
    ====================================================================== */
@@ -980,6 +999,7 @@ async function loadFromFirestore(){
       state.sakitByProgram = data.sakitByProgram || {};
       state.izinHarianByProgram = data.izinHarianByProgram || {};
       setKelasList(data.kelasList);
+      TAHUN_AKTIF = /^\d{4}\/\d{4}$/.test(data.tahunAjaranAktif || '') ? data.tahunAjaranAktif : TAHUN_AWAL;
       await migrateAlfaFormatIfNeeded(data);
     } else {
       state.santri = [];
@@ -1440,6 +1460,7 @@ function initSantriHandlers(){
     };
     if(editingSantriIdx !== null && state.santri[editingSantriIdx] && state.santri[editingSantriIdx].catatan) santriData.catatan = state.santri[editingSantriIdx].catatan; // field catatan sudah dihapus dari form; data lama tidak dibuang
     if(editingSantriIdx !== null && state.santri[editingSantriIdx] && state.santri[editingSantriIdx].riwayatKelas) santriData.riwayatKelas = state.santri[editingSantriIdx].riwayatKelas;
+    if(editingSantriIdx !== null && state.santri[editingSantriIdx] && state.santri[editingSantriIdx].kelasPerTahun) santriData.kelasPerTahun = state.santri[editingSantriIdx].kelasPerTahun;
 
     const isEdit = editingSantriIdx !== null;
     const backup = isEdit ? { ...state.santri[editingSantriIdx] } : null;
@@ -1723,11 +1744,13 @@ function bukaSantri(idx){
   const pl = pulang.length ? pulang.map(iz => `<div class="sd-prog"><b>${escapeHtml(fmtPeriode(iz.mulai, iz.selesai))}</b>${iz.keterangan ? `<div class="meta" style="margin-top:2px;">${escapeHtml(iz.keterangan)}</div>` : ''}</div>`).join('') : '<p class="sd-none">Belum ada riwayat pulang.</p>';
   const rkList = Array.isArray(s.riwayatKelas) ? [...s.riwayatKelas].reverse() : [];
   const rk = rkList.length ? `<div class="sd-sub">Riwayat Kelas</div>` + rkList.map(r => `<div class="sd-prog"><b>${escapeHtml(r.dari || '-')} → ${escapeHtml(r.ke || '-')}</b><div class="meta" style="margin-top:2px;">${escapeHtml([r.tahun, r.tgl ? fmtTgl(r.tgl) : ''].filter(Boolean).join(' · '))}</div></div>`).join('') : '';
+  const kptMap = kelasPerTahunMap(s);
+  const kpt = `<div class="sd-sub">Kelas per Tahun Ajaran</div>` + Object.keys(kptMap).sort().reverse().map(t => `<div class="sd-prog"><b>${escapeHtml(t)}</b>${t === TAHUN_AKTIF ? ' <span class="meta">(aktif)</span>' : ''}<div class="meta" style="margin-top:2px;">${escapeHtml(kptMap[t])}</div></div>`).join('');
   const st = ['aktif','boyong','pindah'].includes(s.status || 'aktif') ? (s.status || 'aktif') : 'aktif';
   const body = ov.querySelector('#sd-body');
   body.innerHTML = `<div class="sd-head">${avatarHtml(s).replace('class="av"', 'class="av av-sq"')}<div class="grow"><div class="name">${escapeHtml(s.nama)}${s.alamat ? ' - ' + escapeHtml(s.alamat) : ''}</div><div class="meta">NIS ${escapeHtml(s.id)} · <span class="chip ${st}">${escapeHtml(statusLabelSantri(s))}</span></div></div></div>
     <dl class="sd-grid">${dd('Kelas', s.kelas)}${dd('Kamar', s.kamar)}${dd('Alamat', s.alamat, true)}${dd('Tanggal Masuk', s.tglMasuk ? fmtTgl(s.tglMasuk) : '')}${dd('Tanggal Keluar', s.tglKeluar ? fmtTgl(s.tglKeluar) : '')}${s.catatan ? dd('Catatan', s.catatan, true) : ''}</dl>
-    <div class="sd-sub">Keaktifan Program</div>${prog}<div class="sd-sub">Riwayat Pulang</div>${pl}${rk}`;
+    <div class="sd-sub">Keaktifan Program</div>${prog}<div class="sd-sub">Riwayat Pulang</div>${pl}${kpt}${rk}`;
   hydrateAvatars(body);
   ov.querySelector('#sd-edit').classList.toggle('hidden', !state.isAdmin);
   body.scrollTop = 0;
@@ -1955,7 +1978,7 @@ function handleImportFile(e){
         }
         // ID sudah ada -> perbarui data santri yang sama, bukan menambah duplikat.
         const existingIdx = state.santri.findIndex(s => s.id === id);
-        if(existingIdx > -1){ if(state.santri[existingIdx].riwayatKelas) santriBaru.riwayatKelas = state.santri[existingIdx].riwayatKelas; state.santri[existingIdx] = santriBaru; updated++; }
+        if(existingIdx > -1){ if(state.santri[existingIdx].riwayatKelas) santriBaru.riwayatKelas = state.santri[existingIdx].riwayatKelas; if(state.santri[existingIdx].kelasPerTahun) santriBaru.kelasPerTahun = state.santri[existingIdx].kelasPerTahun; state.santri[existingIdx] = santriBaru; updated++; }
         else { state.santri.push(santriBaru); added++; }
       });
       saveSantriToFirestore();
@@ -3104,7 +3127,7 @@ function ensureNkSheet(){
     <div class="sheet-head"><h2 id="nk-title">Naik Kelas</h2><button class="btn-ghost" id="nk-tutup" type="button" style="flex:0 0 auto; padding:8px 12px;">Tutup</button></div>
     <div class="sheet-scroll">
       <div class="form-grid">
-        <div><label class="flabel">Tahun Ajaran Baru</label><input class="field" id="nk-tahun" placeholder="mis. 1448 H / 2027/2028"></div>
+        <div><label class="flabel">Tahun Ajaran Baru</label><input class="field" id="nk-tahun" placeholder="mis. 2027/2028"></div>
         <div><label class="flabel">Tanggal Berlaku</label><input class="field" type="date" id="nk-tgl"></div>
       </div>
       <div class="form-grid">
@@ -3165,7 +3188,7 @@ function bukaNaikKelas(){
   const ov = ensureNkSheet();
   nkPlan = {};
   state.santri.filter(isSantriAktif).forEach(s => { nkPlan[s.id] = nkDefault(s); });
-  ov.querySelector('#nk-tahun').value = '';
+  ov.querySelector('#nk-tahun').value = tahunBerikut(TAHUN_AKTIF);
   ov.querySelector('#nk-tgl').value = todayStr();
   ov.querySelector('#nk-filter').innerHTML = '<option value="">Semua kelas</option>' + KELAS_LIST.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('');
   ov.querySelector('#nk-bulk').innerHTML = '<option value="">— Pilih aksi —</option>' + nkOptions('').replace(/ selected/g,'');
@@ -3183,15 +3206,22 @@ async function terapkanNaikKelas(){
   if(!state.isAdmin) return;
   const tahun = nkOv.querySelector('#nk-tahun').value.trim();
   const tgl = nkOv.querySelector('#nk-tgl').value || todayStr();
-  if(!tahun){ showToast('Isi Tahun Ajaran Baru dulu.'); markInvalid('nk-tahun'); return; }
+  if(!/^\d{4}\/\d{4}$/.test(tahun)){ showToast('Tahun Ajaran Baru harus berformat 2027/2028.'); markInvalid('nk-tahun'); return; }
+  if(tahun === TAHUN_AKTIF){ showToast('Tahun ajaran ' + tahun + ' sudah aktif. Isi tahun ajaran yang baru.'); markInvalid('nk-tahun'); return; }
   const aktif = state.santri.filter(isSantriAktif);
   const perubahan = aktif.map(s => ({ s, p: nkPlan[s.id] || 'TETAP' }))
     .filter(({ s, p }) => p !== 'TETAP' && !(p !== 'LULUS' && p === (s.kelas || '').trim()));
-  if(!perubahan.length){ showToast('Tidak ada perubahan untuk diterapkan.'); return; }
   const lulus = perubahan.filter(x => x.p === 'LULUS').length;
-  if(!(await confirmDialog(`${perubahan.length - lulus} santri pindah kelas dan ${lulus} santri lulus (status Boyong) untuk tahun ajaran ${tahun}. Cadangan data akan diunduh otomatis. Terapkan?`, { title: 'Terapkan naik kelas?', okText: 'Terapkan', danger: true }))) return;
+  if(!(await confirmDialog(`${perubahan.length - lulus} santri pindah kelas dan ${lulus} santri lulus (status Boyong) untuk tahun ajaran ${tahun}. Kelas semua santri aktif dicatat untuk tahun ajaran ${tahun} dan tahun ajaran aktif berpindah dari ${TAHUN_AKTIF} ke ${tahun}. Cadangan data akan diunduh otomatis. Terapkan?`, { title: 'Terapkan naik kelas?', okText: 'Terapkan', danger: true }))) return;
   exportAllDataJson(); // cadangan sebelum perubahan
   const snapshot = JSON.parse(JSON.stringify(state.santri));
+  aktif.forEach(s => {
+    const p = nkPlan[s.id] || 'TETAP';
+    const kelasLama = (s.kelas || '').trim() || '-';
+    s.kelasPerTahun = Object.assign({}, s.kelasPerTahun || {});
+    if(!s.kelasPerTahun[TAHUN_AKTIF]) s.kelasPerTahun[TAHUN_AKTIF] = kelasLama;
+    s.kelasPerTahun[tahun] = p === 'LULUS' ? 'Lulus' : (p === 'TETAP' ? kelasLama : p);
+  });
   perubahan.forEach(({ s, p }) => {
     const dari = (s.kelas || '').trim() || '-';
     s.riwayatKelas = Array.isArray(s.riwayatKelas) ? s.riwayatKelas : [];
@@ -3201,12 +3231,14 @@ async function terapkanNaikKelas(){
   });
   const btn = nkOv.querySelector('#nk-terapkan'); btn.disabled = true;
   try{
-    await saveSantriToFirestore();
+    await santriDocRef().set({ santri: state.santri, tahunAjaranAktif: tahun }, { merge: true });
+    TAHUN_AKTIF = tahun;
     renderAll();
     tutupNk();
-    showToast('Naik kelas diterapkan: ' + perubahan.length + ' santri.');
+    showToast('Naik kelas diterapkan: ' + perubahan.length + ' santri pindah/lulus. Tahun ajaran aktif: ' + tahun + '.');
   }catch(_e){
     state.santri = snapshot; renderAll(); // gagal simpan -> batalkan
+    showToast('Gagal menyimpan naik kelas. Cek koneksi internet.');
   }finally{ btn.disabled = false; }
 }
 document.getElementById('btn-naik-kelas').addEventListener('click', bukaNaikKelas);
@@ -3279,7 +3311,14 @@ function bindDataSheet(btnId, bodyId, title, onOpen){
   });
 }
 bindDataSheet('btn-open-ie', 'data-ie-body', 'Import / Export');
-bindDataSheet('btn-open-kelas', 'kelas-body', 'Daftar Kelas');
+bindDataSheet('btn-open-kelas', 'kelas-body', 'Daftar Kelas', () => { document.getElementById('in-tahun-aktif').value = TAHUN_AKTIF; });
+document.getElementById('btn-simpan-tahun').addEventListener('click', async () => {
+  if(!state.isAdmin){ showToast('Hanya admin yang bisa mengubah tahun ajaran.'); return; }
+  const t = document.getElementById('in-tahun-aktif').value.trim();
+  if(!/^(\d{4})\/(\d{4})$/.test(t) || Number(t.slice(5)) !== Number(t.slice(0, 4)) + 1){ showToast('Format tahun ajaran harus seperti 2026/2027.'); markInvalid('in-tahun-aktif'); return; }
+  try{ await santriDocRef().set({ tahunAjaranAktif: t }, { merge: true }); TAHUN_AKTIF = t; showToast('Tahun ajaran aktif: ' + t + '.'); }
+  catch(_e){ showToast('Gagal menyimpan tahun ajaran. Cek koneksi internet.'); }
+});
 /* ===== Alfa Mingguan (tab Data): santri dengan total alfa > 3 dalam rentang (default 1 minggu), dihitung per program ===== */
 const BATAS_ALFA_MINGGUAN = 3; // tampil jika alfa LEBIH DARI angka ini
 function amIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
