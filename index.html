@@ -679,6 +679,35 @@
           <svg class="dc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
 
+        <button class="data-card glass" id="btn-open-alfa-mingguan" type="button" aria-haspopup="dialog">
+          <span class="dc-ic"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="4" y="5" width="16" height="15" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+          <span class="dc-tx"><b>Lihat Alfa Mingguan</b><small>Santri yang alfa lebih dari 3x dalam seminggu, per program</small></span>
+          <svg class="dc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+
+        <div id="alfa-mingguan-body" class="hidden">
+        <section class="block glass" style="padding:12px 16px;">
+          <h2 style="margin:0 0 10px;">Alfa Mingguan</h2>
+          <div style="display:flex; gap:8px; align-items:flex-end;">
+            <div style="flex:1; min-width:0;">
+              <label class="flabel">Mulai</label>
+              <input class="field" type="date" id="am-mulai" style="padding:10px 11px; font-size:13px; margin-bottom:0;">
+            </div>
+            <div style="flex:1; min-width:0;">
+              <label class="flabel">Sampai</label>
+              <input class="field" type="date" id="am-selesai" style="padding:10px 11px; font-size:13px; margin-bottom:0;">
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:8px;">
+            <button class="btn-ghost" id="am-prev" type="button">&laquo; Minggu lalu</button>
+            <button class="btn-ghost" id="am-next" type="button">Minggu depan &raquo;</button>
+          </div>
+          <p style="font-size:11px; color:var(--cream-dim); margin:6px 0 0;">Menampilkan santri yang jumlah <b>Alfa</b>-nya <b>lebih dari 3x</b> selama rentang tanggal di atas, dihitung <b>per program</b>. Default: Senin&ndash;Ahad pekan ini. Alfa pada hari santri sedang Pulang, Sakit, atau Izin tidak dihitung.</p>
+        </section>
+        <div id="am-list"></div>
+        <div class="empty hidden" id="am-empty">Tidak ada santri yang alfa lebih dari 3x pada rentang ini.</div>
+        </div>
+
         <div id="data-ie-body" class="hidden">
         <section class="block glass" style="padding:12px 16px;">
           <h2 style="margin:0 0 10px;">Import / Export Santri</h2>
@@ -3251,6 +3280,109 @@ function bindDataSheet(btnId, bodyId, title, onOpen){
 }
 bindDataSheet('btn-open-ie', 'data-ie-body', 'Import / Export');
 bindDataSheet('btn-open-kelas', 'kelas-body', 'Daftar Kelas');
+/* ===== Alfa Mingguan (tab Data): santri dengan total alfa > 3 dalam rentang (default 1 minggu), dihitung per program ===== */
+const BATAS_ALFA_MINGGUAN = 3; // tampil jika alfa LEBIH DARI angka ini
+function amIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function amParse(iso){ const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null; }
+function amGeser(iso, hari){ const d = amParse(iso); if(!d) return iso; d.setDate(d.getDate() + hari); return amIso(d); }
+function amSetPekanIni(){
+  const d = new Date(); const dow = (d.getDay() + 6) % 7; // 0 = Senin
+  d.setDate(d.getDate() - dow);
+  const mulai = amIso(d);
+  document.getElementById('am-mulai').value = mulai;
+  document.getElementById('am-selesai').value = amGeser(mulai, 6);
+}
+const amTerbuka = new Set();
+function renderAlfaMingguan(){
+  const container = document.getElementById('am-list');
+  if(!container) return;
+  const mulai = document.getElementById('am-mulai').value;
+  const selesai = document.getElementById('am-selesai').value;
+  container.innerHTML = '';
+  const emptyEl = document.getElementById('am-empty');
+  if(!amParse(mulai) || !amParse(selesai) || mulai > selesai){
+    emptyEl.textContent = 'Pilih rentang tanggal yang valid (Mulai tidak boleh setelah Sampai).';
+    emptyEl.classList.remove('hidden'); return;
+  }
+  emptyEl.textContent = 'Tidak ada santri yang alfa lebih dari ' + BATAS_ALFA_MINGGUAN + 'x pada rentang ini.';
+  const tanggalList = [];
+  for(let t = mulai, n = 0; t <= selesai && n < 62; t = amGeser(t, 1), n++) tanggalList.push(t);
+  const rentang = fmtTgl(mulai) + ' - ' + fmtTgl(selesai);
+  let ada = false;
+
+  PROGRAMS.forEach(prog => {
+    const byTgl = state.alfaByProgram[prog] || {};
+    const hasil = [];
+    state.santri.filter(s => isWajib(s, prog)).forEach(s => {
+      const key = santriKey(s);
+      let jml = 0;
+      tanggalList.forEach(tgl => {
+        if(!(byTgl[tgl] && byTgl[tgl][key])) return;
+        if(getActiveIzin(key, tgl)) return;
+        if(getActiveSakit(key, prog, tgl)) return;
+        if(getActiveIzinHarian(key, prog, tgl)) return;
+        jml++;
+      });
+      if(jml > BATAS_ALFA_MINGGUAN) hasil.push({ s, jml });
+    });
+    if(!hasil.length) return;
+    ada = true;
+    hasil.sort((a, b) => b.jml - a.jml || (a.s.nama || '').localeCompare(b.s.nama || ''));
+
+    const teksList = hasil.map((h, i) => `${i + 1}. ${h.s.nama || '-'} | ${h.s.alamat || '-'} | ${h.s.kelas || '-'} | ${h.s.kamar || '-'} | ${h.jml}x`).join('\n');
+    const teksSalin = `*ALFA MINGGUAN ${prog}*\n${rentang}\n(alfa lebih dari ${BATAS_ALFA_MINGGUAN}x)\n\nNo. Nama | Alamat | Kelas | Kamar | Alfa\n${teksList}`;
+
+    const block = document.createElement('section');
+    block.className = 'block glass';
+    block.innerHTML = `
+      <div class="am-head" style="display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer;">
+        <div style="min-width:0;">
+          <h2 style="margin:0;">${escapeHtml(prog)}</h2>
+          <div class="count-label" style="margin:2px 0 0;">${hasil.length} santri alfa &gt; ${BATAS_ALFA_MINGGUAN}x</div>
+        </div>
+        <div style="display:flex; gap:6px; flex:0 0 auto;">
+          <button class="btn-ghost btn-salin" type="button" style="flex:0 0 auto; padding:7px 12px; font-size:11.5px;">Salin</button>
+          <button class="btn-ghost btn-toggle" type="button" aria-expanded="false" style="flex:0 0 auto; padding:7px 12px; font-size:11.5px;">Tampilkan</button>
+        </div>
+      </div>
+      <div class="am-items hidden" style="margin-top:6px;"></div>`;
+    const listEl = block.querySelector('.am-items');
+    hasil.forEach((h, i) => {
+      const row = document.createElement('div');
+      row.className = 'list-row';
+      row.innerHTML = `
+        <div style="flex:1;">
+          <div class="name">${i + 1}. ${escapeHtml(h.s.nama || '-')}</div>
+          <div class="meta">${escapeHtml(h.s.alamat || '-')} · Kelas ${escapeHtml(h.s.kelas || '-')} · Kamar ${escapeHtml(h.s.kamar || '-')}</div>
+          <div class="meta">NIS ${escapeHtml(h.s.id || '-')}</div>
+        </div>
+        <span class="pill p-alfa">Alfa ${h.jml}x</span>`;
+      listEl.appendChild(row);
+    });
+    const btnToggle = block.querySelector('.btn-toggle');
+    const setBuka = (buka) => {
+      if(buka) amTerbuka.add(prog); else amTerbuka.delete(prog);
+      listEl.classList.toggle('hidden', !buka);
+      btnToggle.textContent = buka ? 'Sembunyikan' : 'Tampilkan';
+      btnToggle.setAttribute('aria-expanded', buka ? 'true' : 'false');
+    };
+    btnToggle.addEventListener('click', e => { e.stopPropagation(); setBuka(listEl.classList.contains('hidden')); });
+    block.querySelector('.am-head').addEventListener('click', e => { if(!e.target.closest('button')) setBuka(listEl.classList.contains('hidden')); });
+    if(amTerbuka.has(prog)) setBuka(true);
+    block.querySelector('.btn-salin').addEventListener('click', e => { e.stopPropagation(); salinKeClipboard(teksSalin, e.currentTarget); });
+    container.appendChild(block);
+  });
+  emptyEl.classList.toggle('hidden', ada);
+}
+(function(){
+  const m = document.getElementById('am-mulai'), e = document.getElementById('am-selesai');
+  m.addEventListener('change', () => { if(amParse(m.value) && (!e.value || e.value < m.value)) e.value = amGeser(m.value, 6); renderAlfaMingguan(); });
+  e.addEventListener('change', renderAlfaMingguan);
+  const geser = h => { if(!amParse(m.value)) amSetPekanIni(); m.value = amGeser(m.value, h); e.value = amGeser(e.value || amGeser(m.value, 6 - h), h); renderAlfaMingguan(); };
+  document.getElementById('am-prev').addEventListener('click', () => geser(-7));
+  document.getElementById('am-next').addEventListener('click', () => geser(7));
+})();
+bindDataSheet('btn-open-alfa-mingguan', 'alfa-mingguan-body', 'Alfa Mingguan', () => { amSetPekanIni(); amTerbuka.clear(); renderAlfaMingguan(); });
 bindDataSheet('btn-open-rekap', 'rekap-body', 'Rekap Semua Petugas', () => { renderRekapAlfa(); });
 bindDataSheet('btn-open-online', 'online-body', 'Login Ustadz', () => { const t = document.getElementById('online-tanggal'); if(t) t.value = todayStr(); renderOnline(); });
 
