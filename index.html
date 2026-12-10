@@ -885,7 +885,7 @@ function syncAbsenToSheet(prog, tgl, bersih){
     .sort((a, b) => a.nama.localeCompare(b.nama))
     .map(s => {
       const key = santriKey(s);
-      const status = getActiveIzin(key, tgl) ? 'Pulang' : (getActiveSakit(key, prog, tgl) ? 'Sakit' : (bersih[key] ? 'Alfa' : 'Hadir'));
+      const status = getActiveIzin(key, tgl) ? 'Pulang' : (getActiveSakit(key, prog, tgl) ? 'Sakit' : (getActiveIzinHarian(key, prog, tgl) ? 'Izin' : (bersih[key] ? 'Alfa' : 'Hadir')));
       return { id: s.id || '', nama: s.nama || '', kelas: s.kelas || '', alamat: s.alamat || '', kamar: s.kamar || '', status };
     });
   // mode:'no-cors' = kirim "tembak-lupakan": kita tidak bisa membaca
